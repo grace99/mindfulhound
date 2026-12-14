@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Area,
-  AreaChart,
+  ComposedChart,
+  Legend,
+  Line,
   Cell,
   Pie,
   PieChart,
@@ -34,6 +36,7 @@ import {
   loadBudgets,
   monthKey,
   monthlySeries,
+  compareSpendTrend,
   sumBy,
   todayISO,
   totalOf,
@@ -83,6 +86,10 @@ function Dashboard() {
   const monthTotal = totalOf(monthRows);
   const dayCount = new Set(monthRows.filter(isCounted).map((r) => r.tran_date)).size || 1;
   const trend = monthlySeries(yearRows).slice(-12);
+  const { comparison, hasComparison } = compareSpendTrend(
+    trend,
+    monthlySeries(rows.filter((r) => inSpendYear(r, year - 1))),
+  );
   const yearDayCount = new Set(yearRows.filter(isCounted).map((r) => r.tran_date)).size || 1;
   const yearMonthCount = trend.length || 1;
   const catRows = isCurrentYear && monthRows.length ? monthRows : yearRows;
@@ -254,7 +261,7 @@ function Dashboard() {
       <div className="mt-6 grid gap-5 lg:grid-cols-5">
         <Panel
           title="Spend over time"
-          description={`Months in ${spendYearLabel(year)}`}
+          description={hasComparison ? undefined : `Months in ${spendYearLabel(year)}`}
           className="lg:col-span-3"
         >
           <div className="h-64">
@@ -262,8 +269,8 @@ function Dashboard() {
               <Skeleton />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={trend}
+                <ComposedChart
+                  data={comparison}
                   margin={{ left: 4, right: 4, top: 8 }}
                   onClick={(st: { activeLabel?: string }) => {
                     const m = trend.find((t) => t.label === st?.activeLabel);
@@ -294,14 +301,28 @@ function Dashboard() {
                     labelStyle={tooltipLabelStyle}
                     formatter={(v: number) => formatAmount(v, currency)}
                   />
+                  {hasComparison && <Legend wrapperStyle={{ fontSize: 12 }} />}
                   <Area
+                    name={spendYearLabel(year)}
+                    legendType="plainline"
                     type="monotone"
                     dataKey="total"
                     stroke="var(--color-chart-1)"
                     strokeWidth={2}
                     fill="url(#fillTrend)"
                   />
-                </AreaChart>
+                  {hasComparison && (
+                    <Line
+                      type="monotone"
+                      dataKey="prior"
+                      name={spendYearLabel(year - 1)}
+                      stroke="var(--color-chart-2)"
+                      strokeWidth={2}
+                      strokeDasharray="5 4"
+                      dot={{ r: 2, fill: "var(--color-chart-2)" }}
+                    />
+                  )}
+                </ComposedChart>
               </ResponsiveContainer>
             )}
           </div>

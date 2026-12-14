@@ -247,6 +247,22 @@ export function countBy(rows: Expense[], key: (r: Expense) => string) {
   return map;
 }
 
+export function priorYearKey(key: string) {
+  return `${Number(key.slice(0, 4)) - 1}${key.slice(4)}`;
+}
+
+export function compareSpendTrend(
+  trend: ReturnType<typeof monthlySeries>,
+  priorTrend: ReturnType<typeof monthlySeries>,
+) {
+  const totals = new Map(priorTrend.map((m) => [m.key, m.total]));
+  const comparison = trend.map((point) => ({
+    ...point,
+    prior: totals.get(priorYearKey(point.key)) ?? null,
+  }));
+  return { comparison, hasComparison: comparison.some((point) => point.prior !== null) };
+}
+
 export function monthlySeries(rows: Expense[]) {
   const map = new Map<string, number>();
   for (const r of rows) {

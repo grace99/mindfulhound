@@ -36,6 +36,8 @@ import {
   spendYearMonths,
   incomeVsSpendSeries,
   monthlySeries,
+  compareSpendTrend,
+  priorYearKey,
   monthKey,
   formatDate,
   sumBy,
@@ -123,23 +125,31 @@ function AnalyticsPage() {
   const locations = useMemo(() => uniqueValues(rows, "location"), [rows]);
 
 
-  const filtered = useMemo(
-    () =>
+  const { filtered, priorRows } = useMemo(() => {
+    const priorFrom = from && priorYearKey(from);
+    const priorTo = to && priorYearKey(to);
+    const selectPeriod = (offset: number, start: string, end: string) =>
       rows.filter((r) => {
-        if (effYear !== "all" && !inSpendYear(r, Number(effYear))) return false;
-        if (from && (r.tran_date ?? "") < from) return false;
-        if (to && (r.tran_date ?? "") > to) return false;
+        if (effYear !== "all" && !inSpendYear(r, Number(effYear) - offset)) return false;
+        if (start && (r.tran_date ?? "") < start) return false;
+        if (end && (r.tran_date ?? "") > end) return false;
         if (type !== "all" && (r.exp_type ?? "") !== type) return false;
         if (location !== "all" && (r.location ?? "") !== location) return false;
         return true;
-      }),
-    [rows, effYear, from, to, type, location],
-  );
+      });
+    return {
+      filtered: selectPeriod(0, from, to),
+      priorRows: selectPeriod(1, priorFrom, priorTo),
+    };
+  }, [rows, effYear, from, to, type, location]);
 
   const total = totalOf(filtered);
   const counted = filtered.filter(isCounted);
   const activeDays = activeDayCount(filtered);
-  const trend = grain === "month" ? monthlySeries(filtered) : dailySeries(filtered).slice(-60);
+  const { comparison, hasComparison } = compareSpendTrend(
+    grain === "month" ? monthlySeries(filtered) : dailySeries(filtered).slice(-60),
+    grain === "month" ? monthlySeries(priorRows) : dailySeries(priorRows),
+  );
   const byType = sumBy(filtered, (r) => r.exp_type ?? "");
   const bySubtype = sumBy(filtered, (r) => r.exp_subtyp ?? "").slice(0, 10);
   const byLocation = sumBy(filtered, (r) => r.location ?? "").slice(0, 6);
@@ -354,7 +364,7 @@ function AnalyticsPage() {
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart
-              data={trend}
+              data={comparison}
               margin={{ left: 4, right: 8, top: 8 }}
               onClick={(e: any) => {
                 const p = e?.activePayload?.[0]?.payload;
@@ -385,13 +395,26 @@ function AnalyticsPage() {
                 labelStyle={tooltipLabelStyle}
                 formatter={(v: number) => formatAmount(v, currency)}
               />
+              {hasComparison && <Legend wrapperStyle={{ fontSize: 12 }} />}
               <Line
+                name={effYear === "all" ? "Selected period" : spendYearLabel(Number(effYear))}
                 type="monotone"
                 dataKey="total"
                 stroke="var(--color-chart-1)"
                 strokeWidth={2}
                 dot={false}
               />
+              {hasComparison && (
+                <Line
+                  type="monotone"
+                  dataKey="prior"
+                  name={effYear === "all" ? "Prior year" : spendYearLabel(Number(effYear) - 1)}
+                  stroke="var(--color-chart-2)"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  dot={{ r: 2, fill: "var(--color-chart-2)" }}
+                />
+              )}
             </LineChart>
           </ResponsiveContainer>
         </div>
